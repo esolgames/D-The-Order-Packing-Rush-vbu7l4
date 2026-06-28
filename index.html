@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>The Order Packing Rush</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0b0f19; /* Deep warehouse navy */
+            color: #f8fafc;
+            touch-action: manipulation;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        .font-terminal {
+            font-family: 'Share Tech Mono', monospace;
+        }
+
+        /* --- Moving Conveyor Belt Background --- */
+        .warehouse-grid {
+            background-image: 
+                linear-gradient(rgba(14, 165, 233, 0.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(14, 165, 233, 0.04) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Conveyor Track */
+        .conveyor-track {
+            background-color: #1e293b;
+            border-top: 4px solid #475569;
+            border-bottom: 4px solid #475569;
+            box-shadow: inset 0 10px 20px rgba(0,0,0,0.6), 0 10px 15px -3px rgba(0,0,0,0.3);
+            position: relative;
+        }
+
+        .conveyor-texture {
+            position: absolute;
+            inset: 0;
+            background-image: repeating-linear-gradient(
+                90deg,
+                rgba(255,255,255,0.02) 0px,
+                rgba(255,255,255,0.02) 15px,
+                transparent 15px,
+                transparent 30px
+            );
+            animation: rollTrack 2s linear infinite;
+            pointer-events: none;
+        }
+
+        .conveyor-paused .conveyor-texture {
+            animation-play-state: paused;
+        }
+
+        @keyframes rollTrack {
+            0% { background-position-x: 0px; }
+            100% { background-position-x: 60px; }
+        }
+
+        /* --- Packing Box Visuals --- */
+        .box-container {
+            width: 176px;
+            height: 176px;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+
+        /* Box Flaps Animation */
+        .box-flap-left {
+            transform-origin: bottom left;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .box-flap-right {
+            transform-origin: bottom right;
+            transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        /* Closed/Sealed Box States */
+        .box-sealed .box-flap-left { transform: rotate(55deg); }
+        .box-sealed .box-flap-right { transform: rotate(-55deg); }
+
+        /* Packing Tape Seal Overlay */
+        .tape-seal {
+            position: absolute;
+            top: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 12px;
+            height: 110px;
+            background-color: #b45309; /* brown packing tape */
+            border-radius: 2px;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 30;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        .box-sealed .tape-seal {
+            opacity: 0.85;
+            transition-delay: 0.3s;
+        }
+
+        /* --- Animations & Warnings --- */
+
+        /* Incorrect card vibration / shake */
+        @keyframes shake {
+            0%, 100% { transform: scale(1) translate(0); }
+            20% { transform: scale(1.05) translate(-10px, -2px); }
+            40% { transform: scale(1.05) translate(10px, 2px); }
+            60% { transform: scale(1.05) translate(-10px, -2px); }
+            80% { transform: scale(1.05) translate(10px, 2px); }
+        }
+        .shake-item {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        /* Highlight word flashes on Manifest Ticket */
+        @keyframes wordFlash {
+            0%, 100% { background-color: transparent; color: #f8fafc; }
+            50% { background-color: #fde047; color: #020617; border-radius: 4px; padding: 0 2px; }
+        }
+        .flash-mismatch {
+            animation: wordFlash 0.5s ease-in-out 3;
+        }
+
+        /* Flying element transition */
+        .flying-item {
+            position: fixed;
+            z-index: 100;
+            pointer-events: none;
+            transition: all 0.6s cubic-bezier(0.25, 1, 0.5, 1);
+            margin: 0 !important;
+        }
+
+        /* Sparkle Starburst on Packing */
+        .spark {
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background-color: #10b981; /* emerald-500 */
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0;
+        }
+        @keyframes burst {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            100% { transform: translate(var(--tx), var(--ty)) scale(0); opacity: 0; }
+        }
+
+        /* Screen shake on error */
+        @keyframes screenShake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-6px); }
+            40% { transform: translateX(6px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .screen-shudder {
+            animation: screenShake 0.4s ease-in-out;
+        }
+
+        /* Carousel Item positioning */
+        .conveyor-item {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            will-change: left;
+            cursor: pointer;
+        }
+
+    </style>
+</head>
+<body class="p-0 sm:p-4 flex items-center justify-center warehouse-grid">
+
+    <!-- Mobile Device Mockup Container -->
+    <div id="device-container" class="w-full h-full sm:h-[95vh] sm:max-w-md bg-slate-950 sm:rounded-[2.5rem] sm:border-[8px] sm:border-slate-800 shadow-2xl flex flex-col overflow-hidden relative">
+        
+        <!-- Header -->
+        <header class="bg-slate-900 border-b border-slate-800 px-5 py-4 flex justify-between items-center shrink-0 z-30">
+            <div class="flex items-center gap-2.5 text-sky-400">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
+                <h1 class="font-display font-bold text-sm tracking-wider uppercase">Order Packing</h1>
+            </div>
+            <div class="bg-slate-800 border border-slate-700 text-sky-400 text-xs px-3 py-1.5 rounded-full font-terminal font-bold shadow-inner" id="progress-tracker">
+                ORDER 1/10
+            </div>
+        </header>
+
+        <!-- Packing Manifest / Order Ticket (Top 30%) -->
+        <section class="h-[28%] bg-slate-900/40 p-4 pb-2 flex flex-col justify-center items-center shrink-0 z-10 border-b border-slate-900 relative">
+            <div id="manifest-ticket" class="relative rounded-2xl w-full max-w-[280px] p-4 flex flex-col bg-white text-slate-800 shadow-lg justify-center border-l-4 border-l-sky-500 h-24 sm:h-28">
+                <!-- Shipping label guidelines decoration -->
+                <div class="absolute right-3 top-3 w-6 h-6 border-2 border-slate-300 rounded-full flex items-center justify-center text-[10px] font-terminal text-slate-400">
+                    📦
+                </div>
+                
+                <span class="text-[9px] font-terminal text-slate-400 uppercase tracking-widest block mb-0.5 leading-none">Shipping Manifest</span>
+                
+                <div class="text-xl sm:text-2xl font-bold leading-tight font-terminal text-slate-950 mt-1">
+                    1x <span id="ticket-color" class="uppercase">RED</span> <span id="ticket-garment" class="uppercase">SWEATER</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Conveyor Belt (Middle 35%) -->
+        <section class="h-[30%] conveyor-track shrink-0 relative overflow-hidden flex items-center" id="conveyor-lane">
+            <!-- Continuous belt texture -->
+            <div class="conveyor-texture"></div>
+
+            <!-- Active rolling items container -->
+            <div id="belt-items-container" class="absolute inset-y-0 left-0 right-0 z-10">
+                <!-- Word items generated here -->
+            </div>
+        </section>
+
+        <!-- Packing Bay & Shipping Box (Bottom 35%) -->
+        <section class="flex-1 bg-slate-950 p-4 flex flex-col items-center justify-between relative z-20 pb-safe">
+            
+            <p id="instruction-hint" class="text-center text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-1 mb-2 shrink-0">
+                Tap the matching item to pack it
+            </p>
+
+            <!-- Cardboard Box Viewport -->
+            <div class="flex-1 w-full flex items-center justify-center relative overflow-hidden h-36">
+                
+                <!-- The Shipping Box Container -->
+                <div id="box-wrapper" class="box-container flex flex-col justify-end">
+                    
+                    <!-- Top Flaps Open -->
+                    <div class="absolute top-[28px] left-[1px] w-[50%] h-[32px] bg-amber-600 border-2 border-amber-700 box-flap-left z-20 -rotate-[30deg]"></div>
+                    <div class="absolute top-[28px] right-[1px] w-[50%] h-[32px] bg-amber-600 border-2 border-amber-700 box-flap-right z-20 rotate-[30deg]"></div>
+
+                    <!-- Inner cavity / Packing packing fluff -->
+                    <div class="absolute top-[28px] inset-x-[4px] bottom-0 bg-amber-950 rounded-b-2xl z-10 flex items-center justify-center text-4xl overflow-hidden shadow-inner">
+                        <div class="absolute inset-0 bg-black/40 z-10"></div>
+                        <!-- Paper packing shred -->
+                        <span class="text-2xl opacity-40">📇</span>
+                    </div>
+
+                    <!-- Front/Base face of Box -->
+                    <div class="absolute bottom-0 w-full h-[120px] bg-amber-700 border-x-4 border-b-4 border-amber-800 rounded-b-2xl shadow-lg z-25 flex flex-col items-center justify-center">
+                        <div class="border-2 border-dashed border-amber-800 p-2 rounded text-[10px] font-terminal text-amber-900 font-extrabold tracking-wider text-center select-none leading-none">
+                            FRAGILE<br>HANDLES
+                        </div>
+                    </div>
+
+                    <!-- Sealing tape -->
+                    <div class="tape-seal"></div>
+
+                </div>
+
+            </div>
+
+            <!-- Dashboard Feedback Console (Reveals on mismatch errors) -->
+            <div id="feedback-assistant" class="hidden absolute bottom-3 w-[90%] bg-slate-900/95 border border-slate-800 rounded-2xl p-4 text-center z-40 shadow-2xl">
+                <span class="text-[9px] font-terminal text-rose-500 uppercase tracking-widest block mb-1">Diagnostic Alert</span>
+                <p id="feedback-desc" class="text-xs font-semibold text-slate-300 leading-snug">
+                    "Analyzing packing error..."
+                </p>
+            </div>
+
+        </section>
+
+    </div>
+
+    <!-- Complete Overlay -->
+    <div id="end-overlay" class="fixed inset-0 bg-slate-950/95 z-[100] hidden flex-col items-center justify-center p-6 text-center backdrop-blur-sm">
+        <div class="text-center max-w-sm w-full">
+            <div class="text-7xl mb-6">🏆🏬</div>
+            <h2 class="font-display text-3xl font-bold text-sky-400 mb-2 tracking-widest uppercase">Shift Complete</h2>
+            <p class="text-slate-400 mb-8 text-sm font-medium leading-relaxed">
+                Outstanding sorting accuracy! You successfully packed all seasonal shipments, validated grammar formulas, and finished your rotation with 100% precision.
+            </p>
+            <button onclick="location.reload()" class="w-full font-display px-8 py-4 bg-sky-600 hover:bg-sky-500 text-white font-bold text-xl rounded-2xl shadow-[0_0_20px_rgba(14,165,233,0.4)] transition-all active:scale-95 tracking-widest">
+                Start Next Shift
+            </button>
+        </div>
+    </div>
+
+    <!-- Particles Layer Container -->
+    <div id="particles-layer" class="pointer-events-none absolute inset-0 z-50"></div>
+
+    <!-- --- System Logic & Scripts --- -->
+    <script>
+        // High fidelity custom SVGs matching Lesson D visual assets
+        const svgSweater = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <path d="M 30,28 L 50,22 L 70,28 L 70,75 L 30,75 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <path d="M 30,28 L 15,55 L 21,58 L 30,42 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <path d="M 70,28 L 85,55 L 79,58 L 70,42 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <path d="M 40,32 L 40,70 M 50,30 L 50,70 M 60,32 L 60,70" stroke="rgba(0,0,0,0.15)" stroke-width="2.5" stroke-dasharray="2,4" />
+            </svg>
+        `;
+
+        const svgPants = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <path d="M 32,15 L 68,15 L 72,25 L 63,85 L 51,85 L 50,38 L 49,85 L 37,85 L 28,25 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <line x1="32" y1="15" x2="68" y2="15" stroke="#0f172a" stroke-width="3" />
+                <rect x="46" y="17" width="8" height="5" fill="#ca8a04" rx="1" />
+            </svg>
+        `;
+
+        const svgTie = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <ellipse cx="50" cy="20" rx="15" ry="5" fill="none" stroke="#0f172a" stroke-width="2.5"/>
+                <polygon points="44,22 56,22 52,32 48,32" fill="${color}" stroke="#0f172a" stroke-width="2" />
+                <polygon points="48,32 52,32 56,75 50,85 44,75" fill="${color}" stroke="#0f172a" stroke-width="2" />
+                <path d="M 46,40 L 53,35 M 45,52 L 55,47 M 45,64 L 55,59 M 46,75 L 54,70" stroke="rgba(255,255,255,0.4)" stroke-width="2" stroke-linecap="round" />
+            </svg>
+        `;
+
+        const svgShirt = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <path d="M 30,25 L 70,25 L 70,75 L 30,75 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <path d="M 30,25 L 15,40 L 22,45 L 30,35 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <path d="M 70,25 L 85,40 L 78,45 L 70,35 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <polygon points="38,25 50,35 62,25 50,20" fill="none" stroke="#0f172a" stroke-width="2" />
+                <circle cx="50" cy="42" r="2" fill="#0f172a" /><circle cx="50" cy="54" r="2" fill="#0f172a" /><circle cx="50" cy="66" r="2" fill="#0f172a" />
+            </svg>
+        `;
+
+        const svgSocks = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <path d="M30,25 L40,25 L40,55 C40,60 45,65 50,65 L55,65 C60,65 60,55 55,55 L48,55 L38,42 Z" fill="${color}" stroke="#0f172a" stroke-width="2"/>
+                <path d="M30,25 L40,25" stroke="rgba(0,0,0,0.2)" stroke-width="3" stroke-linecap="round"/>
+                <path d="M42,30 L52,30 L52,60 C52,65 57,70 62,70 L67,70 C72,70 72,60 67,60 L60,60 L50,47 Z" fill="${color}" stroke="#0f172a" stroke-width="2"/>
+                <path d="M42,30 L52,30" stroke="rgba(0,0,0,0.2)" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+        `;
+
+        const svgShoes = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <path d="M15,60 Q25,45 45,50 L45,70 Q25,70 15,60 Z" fill="${color}" stroke="#0f172a" stroke-width="2" />
+                <rect x="25" y="63" width="22" height="4" fill="rgba(0,0,0,0.3)" />
+                <path d="M48,60 Q58,45 78,50 L80,70 Q60,70 48,60 Z" fill="${color}" stroke="#0f172a" stroke-width="2" />
+                <rect x="53" y="63" width="22" height="4" fill="rgba(0,0,0,0.3)" />
+            </svg>
+        `;
+
+        const svgDress = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <polygon points="40,24 50,32 60,24 50,20" fill="none" stroke="#0f172a" stroke-width="2" />
+                <path d="M 34,24 L 66,24 L 66,45 L 34,45 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 34,45 L 66,45 L 82,85 L 18,85 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <rect x="33" y="42" width="34" height="5" fill="rgba(0,0,0,0.15)" />
+            </svg>
+        `;
+
+        const svgRaincoat = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <path d="M 50,15 C 38,15 35,25 35,32 C 38,32 42,30 50,32 C 58,32 62,30 65,32 C 65,25 62,15 50,15 Z" fill="${color}" stroke="#0f172a" stroke-width="2" />
+                <path d="M 35,32 L 65,32 L 72,85 L 28,85 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round" />
+                <path d="M 35,32 L 18,58 L 24,61 L 35,45 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 65,32 L 82,58 L 76,61 L 65,45 Z" fill="#eab308" />
+                <line x1="50" y1="32" x2="50" y2="85" stroke="rgba(0,0,0,0.2)" stroke-width="2" />
+                <circle cx="50" cy="42" r="3" fill="rgba(0,0,0,0.3)" />
+                <circle cx="50" cy="56" r="3" fill="rgba(0,0,0,0.3)" />
+                <circle cx="50" cy="70" r="3" fill="rgba(0,0,0,0.3)" />
+            </svg>
+        `;
+
+        const svgBlouse = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <polygon points="40,24 50,32 60,24 50,20" fill="none" stroke="#0f172a" stroke-width="2" />
+                <path d="M 32,24 L 66,24 L 66,75 L 32,75 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 32,24 L 20,38 L 26,42 L 32,32 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 66,24 L 78,36 L 72,40 L 66,32 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 32,45 Q 49,42 66,45" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+                <path d="M 32,60 Q 49,57 66,60" fill="none" stroke="rgba(255,255,255,0.3)" stroke-width="2" />
+            </svg>
+        `;
+
+        const svgJacket = (color) => `
+            <svg viewBox="0 0 100 100" class="w-16 h-16">
+                <polygon points="35,28 50,38 65,28 58,22 42,22" fill="none" stroke="#0f172a" stroke-width="2" />
+                <path d="M 32,28 L 68,28 L 68,75 L 32,75 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 32,28 L 15,58 L 22,61 L 32,42 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <path d="M 68,28 L 85,58 L 78,61 L 68,42 Z" fill="${color}" stroke="#0f172a" stroke-width="2.5" />
+                <line x1="50" y1="28" x2="50" y2="75" stroke="rgba(0,0,0,0.2)" stroke-width="2" />
+                <circle cx="50" cy="42" r="3" fill="rgba(0,0,0,0.3)" />
+                <circle cx="50" cy="56" r="3" fill="rgba(0,0,0,0.3)" />
+                <circle cx="50" cy="70" r="3" fill="rgba(0,0,0,0.3)" />
+            </svg>
+        `;
+
+        // Database mappings for natural words to actual color rendering values
+        const colorsData = {
+            "red": "#ef4444",
+            "blue": "#3b82f6",
+            "black": "#1e293b", // Slate black
+            "white": "#f8fafc", // Cool white
+            "yellow": "#eab308",
+            "brown": "#78350f",
+            "green": "#10b981",
+            "pink": "#ec4899",
+            "orange": "#f97316"
+        };
+
+        const svgMap = {
+            "sweater": svgSweater,
+            "pants": svgPants,
+            "tie": svgTie,
+            "shirt": svgShirt,
+            "socks": svgSocks,
+            "shoes": svgShoes,
+            "dress": svgDress,
+            "raincoat": svgRaincoat,
+            "blouse": svgBlouse,
+            "jacket": svgJacket
+        };
+
+        // Orders list sourced from Unit 7
+        const levels = [
+            { targetColor: "red", targetGarment: "sweater" },
+            { targetColor: "blue", targetGarment: "tie" },
+            { targetColor: "white", targetGarment: "shirt" },
+            { targetColor: "black", targetGarment: "shoes" },
+            { targetColor: "black", targetGarment: "socks" },
+            { targetColor: "blue", targetGarment: "pants" },
+            { targetColor: "yellow", targetGarment: "raincoat" },
+            { targetColor: "brown", targetGarment: "pants" },
+            { targetColor: "blue", targetGarment: "sweater" },
+            { targetColor: "green", targetGarment: "blouse" }
+        ];
+
+        let currentIndex = 0;
+        let isAnimating = false;
+        let activeItems = [];
+        let animationFrameId = null;
+
+        // Conveyor Physics Parameters
+        let beltSpeed = 0.65; // speed pixels/frame (Slowed for beginner comfort)
+        const itemWidth = 100;
+
+        // DOM Elements
+        const progressTracker = document.getElementById('progress-tracker');
+        const ticketColor = document.getElementById('ticket-color');
+        const ticketGarment = document.getElementById('ticket-garment');
+        const conveyorLane = document.getElementById('conveyor-lane');
+        const beltItemsContainer = document.getElementById('belt-items-container');
+        const boxWrapper = document.getElementById('box-wrapper');
+        const feedbackAssistant = document.getElementById('feedback-assistant');
+        const feedbackDesc = document.getElementById('feedback-desc');
+        const particlesLayer = document.getElementById('particles-layer');
+        const endOverlay = document.getElementById('end-overlay');
+        const instructionHint = document.getElementById('instruction-hint');
+
+        // Web Audio Context Setup
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContext = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContext();
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        // --- Sound Effects Synthesizers ---
+        function playFolderSound() {
+            initAudio();
+            const bufferSize = audioCtx.sampleRate * 0.25;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (audioCtx.sampleRate * 0.05));
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.setValueAtTime(300, audioCtx.currentTime);
+            filter.Q.setValueAtTime(5, audioCtx.currentTime);
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start();
+        }
+
+        function playTapeSound() {
+            initAudio();
+            const duration = 0.25;
+            const bufferSize = audioCtx.sampleRate * duration;
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = (Math.random() * 2 - 1) * Math.sin(i * 0.04);
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const filter = audioCtx.createBiquadFilter();
+            filter.type = 'highpass';
+            filter.frequency.setValueAtTime(3000, audioCtx.currentTime);
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.25, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            noise.connect(filter);
+            filter.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start();
+
+            // Cardboard slide cutter clack
+            setTimeout(() => {
+                const osc = audioCtx.createOscillator();
+                const clackGain = audioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(140, audioCtx.currentTime);
+                clackGain.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                clackGain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.08);
+                osc.connect(clackGain);
+                clackGain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.08);
+            }, duration * 1000 - 30);
+        }
+
+        function playChime() {
+            initAudio();
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(1500, now);
+            osc.frequency.exponentialRampToValueAtTime(3000, now + 0.08);
+            gain.gain.setValueAtTime(0, now);
+            gain.gain.linearRampToValueAtTime(0.35, now + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.45);
+        }
+
+        function playBuzzer() {
+            initAudio();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(160, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.3);
+            gain.gain.setValueAtTime(0, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.4, audioCtx.currentTime + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        // --- Core Loops ---
+
+        function initGame() {
+            levels.sort(() => Math.random() - 0.5);
+            loadLevel(currentIndex);
+            
+            // Start Physics conveyor loop
+            lastTime = performance.now();
+            animationFrameId = requestAnimationFrame(conveyorPhysicsLoop);
+        }
+
+        function loadLevel(index) {
+            if (index >= levels.length) {
+                showEndScreen();
+                return;
+            }
+
+            const data = levels[index];
+            isAnimating = false;
+
+            // Reset Manifest Ticket UI
+            progressTracker.innerText = `ORDER ${index + 1}/${levels.length}`;
+            ticketColor.innerText = data.targetColor;
+            ticketColor.className = "uppercase tracking-wide";
+            ticketGarment.innerText = data.targetGarment;
+            ticketGarment.className = "uppercase tracking-wide";
+
+            // Open up the shipping box visuals
+            boxWrapper.className = "box-container flex flex-col justify-end";
+            conveyorLane.classList.remove('conveyor-paused');
+            feedbackAssistant.classList.add('hidden');
+            instructionHint.innerText = "Tap the matching item to pack it";
+
+            // Populate conveyor items (1x Perfect Match, 1x Color Mismatch, 1x Garment Mismatch)
+            beltItemsContainer.innerHTML = '';
+            activeItems = [];
+
+            // Helper to get random alternative
+            const allGarments = Object.keys(svgMap);
+            const allColors = Object.keys(colorsData);
+
+            const wrongColor = allColors.find(c => c !== data.targetColor);
+            const wrongGarment = allGarments.find(g => g !== data.targetGarment);
+
+            const itemsPool = [
+                // 1. Correct Match
+                { color: data.targetColor, garment: data.targetGarment, isCorrect: true },
+                // 2. Color Mismatch
+                { color: wrongColor, garment: data.targetGarment, isCorrect: false, errType: "color" },
+                // 3. Garment Mismatch
+                { color: data.targetColor, garment: wrongGarment, isCorrect: false, errType: "garment" }
+            ];
+
+            // Shuffle pool order
+            itemsPool.sort(() => Math.random() - 0.5);
+
+            // Lay them out horizontally spaced
+            const containerWidth = conveyorLane.clientWidth || 360;
+            const spacer = containerWidth / 3;
+
+            itemsPool.forEach((item, i) => {
+                const node = document.createElement('div');
+                node.className = 'conveyor-item flex items-center justify-center p-2';
+                node.style.width = `${itemWidth}px`;
+                node.style.height = `${itemWidth}px`;
+                
+                // Set inline SVG inside node
+                const svgString = svgMap[item.garment](colorsData[item.color]);
+                node.innerHTML = svgString;
+
+                const startX = i * spacer + (spacer / 2) - (itemWidth / 2);
+                node.style.left = `${startX}px`;
+
+                const itemObj = {
+                    el: node,
+                    x: startX,
+                    color: item.color,
+                    garment: item.garment,
+                    isCorrect: item.isCorrect,
+                    errType: item.errType || null
+                };
+
+                node.addEventListener('click', () => handleItemTap(itemObj));
+
+                beltItemsContainer.appendChild(node);
+                activeItems.push(itemObj);
+            });
+        }
+
+        // Conveyor Physics Animation Loop
+        let lastTime = 0;
+        function conveyorPhysicsLoop(timestamp) {
+            if (!isAnimating && activeItems.length > 0) {
+                const deltaTime = timestamp - lastTime;
+                const containerWidth = conveyorLane.clientWidth || 360;
+
+                activeItems.forEach(item => {
+                    item.x += beltSpeed * (deltaTime / 16); // normalize to 60fps
+
+                    // Wrap around if exiting right edge
+                    if (item.x > containerWidth) {
+                        item.x = -itemWidth;
+                    }
+                    item.el.style.left = `${item.x}px`;
+                });
+            }
+
+            lastTime = timestamp;
+            animationFrameId = requestAnimationFrame(conveyorPhysicsLoop);
+        }
+
+        function handleItemTap(itemObj) {
+            if (isAnimating) return;
+            initAudio();
+
+            const data = levels[currentIndex];
+
+            if (itemObj.isCorrect) {
+                executePackingFlight(itemObj);
+            } else {
+                executeErrorAlert(itemObj);
+            }
+        }
+
+        function executePackingFlight(itemObj) {
+            isAnimating = true;
+            playFolderSound();
+
+            // Pause conveyor background animation
+            conveyorLane.classList.add('conveyor-paused');
+
+            const itemRect = itemObj.el.getBoundingClientRect();
+            const boxRect = boxWrapper.getBoundingClientRect();
+
+            // Hide original element inside belt
+            itemObj.el.style.visibility = 'hidden';
+
+            // Generate Flying Duplicate
+            const clone = document.createElement('div');
+            clone.className = 'flying-item';
+            clone.style.left = `${itemRect.left}px`;
+            clone.style.top = `${itemRect.top}px`;
+            clone.style.width = `${itemRect.width}px`;
+            clone.style.height = `${itemRect.height}px`;
+            
+            // Clone inner SVG string directly
+            clone.innerHTML = svgMap[itemObj.garment](colorsData[itemObj.color]);
+            document.body.appendChild(clone);
+
+            // Force reflow
+            void clone.offsetWidth;
+
+            // Animate flying duplicates smoothly into the box center
+            const targetX = boxRect.left + (boxRect.width / 2) - (itemRect.width / 2);
+            const targetY = boxRect.top + (boxRect.height / 2) - (itemRect.height / 2);
+
+            clone.style.transform = `translate(${targetX - itemRect.left}px, ${targetY - itemRect.top}px) scale(0.4) rotate(45deg)`;
+            clone.style.opacity = '0.5';
+
+            // Snap inside box
+            setTimeout(() => {
+                clone.remove();
+                playFolderSound();
+
+                // Lock box closed
+                boxWrapper.classList.add('box-sealed');
+                
+                setTimeout(() => {
+                    playTapeSound();
+                    
+                    // Create nice starburst sparkles
+                    createBurst(boxRect);
+
+                    setTimeout(() => {
+                        playChime();
+                        
+                        // Slide active sealed box to right and transition next
+                        boxWrapper.style.transition = 'all 0.5s cubic-bezier(0.55, 0.085, 0.68, 0.53)';
+                        boxWrapper.style.transform = 'translateX(200vw)';
+
+                        setTimeout(() => {
+                            boxWrapper.style.transition = 'none';
+                            boxWrapper.style.transform = 'translateX(-200vw)';
+                            
+                            currentIndex++;
+                            loadLevel(currentIndex);
+
+                            // Slide new box back in
+                            setTimeout(() => {
+                                boxWrapper.style.transition = 'transform 0.5s cubic-bezier(0.25, 1, 0.5, 1)';
+                                boxWrapper.style.transform = 'translateX(0)';
+                            }, 50);
+
+                        }, 500); // Wait for exit slide
+
+                    }, 600); // Wait for tape seal
+
+                }, 400); // Wait for flaps close
+
+            }, 600); // Wait for flight
+        }
+
+        function executeErrorAlert(itemObj) {
+            isAnimating = true;
+            playBuzzer();
+
+            // Shake wrong item
+            itemObj.el.classList.add('shake-item');
+            document.getElementById('device-container').classList.add('screen-shudder');
+
+            // Format supportive tutorial text
+            feedbackDesc.innerHTML = `
+                Error! You packed the <span class="text-rose-400 font-bold">${itemObj.color.toUpperCase()} ${itemObj.garment.toUpperCase()}</span>.<br>
+                The ticket requires the <span class="text-emerald-400 font-bold">${levels[currentIndex].targetColor.toUpperCase()} ${levels[currentIndex].targetGarment.toUpperCase()}</span>.
+            `;
+            feedbackAssistant.classList.remove('hidden');
+
+            // Flash the incorrect part on the ticket to guide beginner's reading
+            if (itemObj.errType === "color") {
+                document.getElementById('ticket-color').classList.add('flash-mismatch');
+            } else if (itemObj.errType === "garment") {
+                document.getElementById('ticket-garment').classList.add('flash-mismatch');
+            }
+
+            setTimeout(() => {
+                itemObj.el.classList.remove('shake-item');
+                document.getElementById('device-container').classList.remove('screen-shudder');
+                
+                // Clear warning flashes after a short delay
+                setTimeout(() => {
+                    document.getElementById('ticket-color').classList.remove('flash-mismatch');
+                    document.getElementById('ticket-garment').classList.remove('flash-mismatch');
+                    feedbackAssistant.classList.add('hidden');
+                    isAnimating = false;
+                }, 2500); // 2.5s display duration so they can read and compare
+
+            }, 400);
+        }
+
+        function createBurst(rect) {
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 20; i++) {
+                const spark = document.createElement('div');
+                spark.className = 'spark';
+                spark.style.left = `${cx}px`;
+                spark.style.top = `${cy}px`;
+                
+                const angle = Math.random() * Math.PI * 2;
+                const distance = 40 + Math.random() * 80;
+                const tx = Math.cos(angle) * distance;
+                const ty = Math.sin(angle) * distance;
+                
+                spark.style.setProperty('--tx', `${tx}px`);
+                spark.style.setProperty('--ty', `${ty}px`);
+                
+                spark.style.backgroundColor = Math.random() > 0.5 ? '#10b981' : '#34d399'; // emerald tones
+                spark.style.animation = `burst 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards`;
+                
+                particlesLayer.appendChild(spark);
+                setTimeout(() => spark.remove(), 600);
+            }
+        }
+
+        function showEndScreen() {
+            playWinSound();
+            cancelAnimationFrame(animationFrameId);
+            endOverlay.classList.remove('hidden');
+            endOverlay.classList.add('flex');
+        }
+
+        // Boot Setup
+        window.onload = () => {
+            const startBtn = document.createElement('button');
+            startBtn.className = "fixed inset-0 w-full h-full bg-slate-950 z-[100] flex flex-col items-center justify-center text-white font-display text-2xl tracking-widest";
+            startBtn.innerHTML = "<span class='mb-6 text-7xl bg-slate-900 rounded-full p-6 shadow-[0_0_30px_rgba(56,189,248,0.5)]'>🏬</span><span class='bg-sky-600 px-8 py-4 rounded-full shadow-lg'>START SHIFT</span>";
+            startBtn.onclick = () => {
+                startBtn.remove();
+                initAudio();
+                initGame();
+            };
+            document.body.appendChild(startBtn);
+        };
+
+    </script>
+</body>
+</html>
